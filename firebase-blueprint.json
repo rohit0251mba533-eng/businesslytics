@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated DataMind AI user profile and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User full display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "User email address."
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Real estate firm, brokerage, or academic institution."
+        },
+        "roleTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User role or title."
+        },
+        "defaultMaxFileMb": {
+          "type": "number",
+          "description": "Maximum allowed upload size in MB (1 to 50)."
+        },
+        "defaultAiSampleRows": {
+          "type": "number",
+          "description": "Maximum representative sample rows shared with Gemini (0 to 50)."
+        },
+        "geminiConsentGiven": {
+          "type": "boolean",
+          "description": "Explicit consent acknowledging Gemini metadata processing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "name", "email", "geminiConsentGiven", "createdAt", "updatedAt"]
+    },
+    "AnalysisRecord": {
+      "title": "AnalysisRecord",
+      "description": "Saved dataset profiling summary, Gemini algorithm recommendations, statistical analysis, and business insights.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique analysis identifier."
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "datasetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Uploaded file name."
+        },
+        "fileFormat": {
+          "type": "string",
+          "enum": ["csv", "xlsx", "xls"],
+          "description": "Source file extension."
+        },
+        "rowCount": {
+          "type": "integer",
+          "description": "Total dataset rows processed."
+        },
+        "columnCount": {
+          "type": "integer",
+          "description": "Total dataset columns processed."
+        },
+        "completenessPct": {
+          "type": "number",
+          "description": "Dataset completeness percentage (0 to 100)."
+        },
+        "selectedObjective": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "User-selected or primary analytical objective."
+        },
+        "selectedTarget": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User-selected target column name if applicable."
+        },
+        "profileSummary": {
+          "type": "object",
+          "description": "Compact computed profiling metrics, column summaries, quality issues, and preprocessing advice."
+        },
+        "recommendations": {
+          "type": "object",
+          "description": "Gemini-generated analytical objectives and ranked algorithm recommendations."
+        },
+        "statisticalAnalysis": {
+          "type": "object",
+          "description": "Gemini-generated recommended statistical tests and interpretations."
+        },
+        "businessInsights": {
+          "type": "object",
+          "description": "Gemini-generated real estate and business decision insights."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "datasetName",
+        "fileFormat",
+        "rowCount",
+        "columnCount",
+        "completenessPct",
+        "profileSummary",
+        "recommendations",
+        "businessInsights",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile and analytics preferences, readable and writable only by the owner."
+    },
+    "/users/{userId}/analyses/{analysisId}": {
+      "schema": {
+        "$ref": "#/entities/AnalysisRecord"
+      },
+      "description": "User-owned saved dataset analysis summaries and AI recommendations."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "DataMind AI",
+  "description": "AI-Powered Data Analytics Advisor for Real Estate & Enterprise Datasets — Transform Raw Data Into Intelligent Business Decisions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

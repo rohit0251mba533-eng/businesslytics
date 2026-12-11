@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Entity Validation Blueprints
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'geminiConsentGiven', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'organization',
+          'roleTitle',
+          'defaultMaxFileMb',
+          'defaultAiSampleRows',
+          'geminiConsentGiven',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 160))
+        && (!('roleTitle' in data) || (data.roleTitle is string && data.roleTitle.size() <= 120))
+        && (!('defaultMaxFileMb' in data) || (data.defaultMaxFileMb is number && data.defaultMaxFileMb >= 1 && data.defaultMaxFileMb <= 50))
+        && (!('defaultAiSampleRows' in data) || (data.defaultAiSampleRows is number && data.defaultAiSampleRows >= 0 && data.defaultAiSampleRows <= 50))
+        && data.geminiConsentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysis(data, userId, analysisId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'datasetName',
+          'fileFormat',
+          'rowCount',
+          'columnCount',
+          'completenessPct',
+          'profileSummary',
+          'recommendations',
+          'businessInsights',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'datasetName',
+          'fileFormat',
+          'rowCount',
+          'columnCount',
+          'completenessPct',
+          'selectedObjective',
+          'selectedTarget',
+          'profileSummary',
+          'recommendations',
+          'statisticalAnalysis',
+          'businessInsights',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == analysisId
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.datasetName is string
+        && data.datasetName.size() >= 1
+        && data.datasetName.size() <= 200
+        && data.fileFormat in ['csv', 'xlsx', 'xls']
+        && data.rowCount is int
+        && data.rowCount >= 0
+        && data.columnCount is int
+        && data.columnCount >= 0
+        && data.completenessPct is number
+        && data.completenessPct >= 0
+        && data.completenessPct <= 100
+        && (!('selectedObjective' in data) || (data.selectedObjective is string && data.selectedObjective.size() <= 200))
+        && (!('selectedTarget' in data) || (data.selectedTarget is string && data.selectedTarget.size() <= 120))
+        && data.profileSummary is map
+        && data.recommendations is map
+        && (!('statisticalAnalysis' in data) || data.statisticalAnalysis is map)
+        && data.businessInsights is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'organization',
+            'roleTitle',
+            'defaultMaxFileMb',
+            'defaultAiSampleRows',
+            'geminiConsentGiven',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // User-Owned Analysis History Subcollection
+      match /analyses/{analysisId} {
+        allow get: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId);
+
+        allow list: if isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId)
+          && isValidAnalysis(incoming(), userId, analysisId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId)
+          && isValidAnalysis(incoming(), userId, analysisId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'selectedObjective',
+              'selectedTarget',
+              'recommendations',
+              'statisticalAnalysis',
+              'businessInsights',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId);
+      }
+    }
+  }
+}
